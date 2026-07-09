@@ -1,0 +1,27 @@
+# Build
+.gradle/
+build/
+out/
+bin/
+
+# Runtime (scripts)
+.mercatus.pid
+.mercatus.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+.DS_Store
+
+# Java
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.war
+hs_err_pid*
+
+# Env
+.env
+.env.local

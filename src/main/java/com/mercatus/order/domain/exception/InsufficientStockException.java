@@ -1,4 +1,4 @@
-package com.mercatus.order.domain.service;
+package com.mercatus.order.domain.exception;
 
 public class InsufficientStockException extends RuntimeException {
 

@@ -14,16 +14,30 @@ public class OrderItem {
     private final Money unitPrice;
     private final int quantity;
 
-    OrderItem(OrderItemId orderItemId, ProductId productId,
-              String productName, Money unitPrice, int quantity) {
+    private OrderItem(OrderItemId orderItemId, ProductId productId,
+                      String productName, Money unitPrice, int quantity) {
         this.orderItemId = Objects.requireNonNull(orderItemId);
         this.productId = Objects.requireNonNull(productId);
         this.productName = Objects.requireNonNull(productName);
         this.unitPrice = Objects.requireNonNull(unitPrice);
+        if (productName.isBlank()) {
+            throw new IllegalArgumentException("productName must not be blank");
+        }
         if (quantity <= 0) {
             throw new IllegalArgumentException("quantity must be positive");
         }
         this.quantity = quantity;
+    }
+
+    public static OrderItem create(OrderItemId orderItemId, ProductId productId,
+                                   String productName, Money unitPrice, int quantity) {
+        return new OrderItem(orderItemId, productId, productName, unitPrice, quantity);
+    }
+
+    /** Rebuild from persistence — same invariants as create. */
+    public static OrderItem reconstitute(OrderItemId orderItemId, ProductId productId,
+                                         String productName, Money unitPrice, int quantity) {
+        return new OrderItem(orderItemId, productId, productName, unitPrice, quantity);
     }
 
     public Money subtotal() {

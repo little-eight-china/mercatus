@@ -3,13 +3,16 @@ package com.mercatus.order.infrastructure.persistence;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -21,13 +24,13 @@ import java.util.List;
 public class OrderPO {
 
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 64)
     private String orderId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 64)
     private String userId;
 
     @Column(nullable = false)
@@ -43,7 +46,7 @@ public class OrderPO {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 8)
     private String currency;
 
     @Column(nullable = false)
@@ -51,6 +54,9 @@ public class OrderPO {
 
     private Instant paidAt;
     private Instant shippedAt;
+
+    @Version
+    private Long version;
 
     @ElementCollection
     @CollectionTable(name = "order_items", joinColumns = @JoinColumn(name = "order_id"))
@@ -86,10 +92,12 @@ public class OrderPO {
     public void setPaidAt(Instant paidAt) { this.paidAt = paidAt; }
     public Instant getShippedAt() { return shippedAt; }
     public void setShippedAt(Instant shippedAt) { this.shippedAt = shippedAt; }
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
     public List<OrderItemPO> getItems() { return items; }
     public void setItems(List<OrderItemPO> items) { this.items = items; }
 
-    @jakarta.persistence.Embeddable
+    @Embeddable
     public static class OrderItemPO {
 
         private String orderItemId;

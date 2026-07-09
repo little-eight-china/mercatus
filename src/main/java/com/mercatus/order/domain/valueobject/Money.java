@@ -9,6 +9,10 @@ public record Money(BigDecimal amount, String currency) {
     public Money {
         Objects.requireNonNull(amount, "amount must not be null");
         Objects.requireNonNull(currency, "currency must not be null");
+        if (currency.isBlank()) {
+            throw new IllegalArgumentException("currency must not be blank");
+        }
+        amount = amount.setScale(2, RoundingMode.HALF_UP);
         if (amount.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("money amount cannot be negative");
         }
@@ -18,12 +22,16 @@ public record Money(BigDecimal amount, String currency) {
         return new Money(BigDecimal.valueOf(cents, 2), currency);
     }
 
-    public static Money ofYuan(double yuan, String currency) {
-        return new Money(BigDecimal.valueOf(yuan).setScale(2, RoundingMode.HALF_UP), currency);
+    public static Money ofYuan(String yuan, String currency) {
+        return new Money(new BigDecimal(yuan), currency);
+    }
+
+    public static Money ofYuan(BigDecimal yuan, String currency) {
+        return new Money(yuan, currency);
     }
 
     public static Money zero(String currency) {
-        return new Money(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), currency);
+        return new Money(BigDecimal.ZERO, currency);
     }
 
     public boolean isZero() {
@@ -41,7 +49,13 @@ public record Money(BigDecimal amount, String currency) {
     }
 
     public Money multiply(int factor) {
-        return new Money(amount.multiply(BigDecimal.valueOf(factor)).setScale(2, RoundingMode.HALF_UP), currency);
+        if (factor < 0) {
+            throw new IllegalArgumentException("factor must not be negative");
+        }
+        return new Money(
+            amount.multiply(BigDecimal.valueOf(factor)),
+            currency
+        );
     }
 
     private void requireSameCurrency(Money other) {

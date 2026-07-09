@@ -1,11 +1,24 @@
 package com.mercatus.order.domain.aggregate;
 
 import com.mercatus.order.domain.entity.OrderItem;
-import com.mercatus.order.domain.event.*;
-import com.mercatus.order.domain.valueobject.*;
+import com.mercatus.order.domain.event.DomainEvent;
+import com.mercatus.order.domain.event.OrderCancelledEvent;
+import com.mercatus.order.domain.event.OrderCreatedEvent;
+import com.mercatus.order.domain.event.OrderDeliveredEvent;
+import com.mercatus.order.domain.event.OrderPaidEvent;
+import com.mercatus.order.domain.event.OrderShippedEvent;
+import com.mercatus.order.domain.valueobject.Address;
+import com.mercatus.order.domain.valueobject.Money;
+import com.mercatus.order.domain.valueobject.OrderId;
+import com.mercatus.order.domain.valueobject.OrderItemId;
+import com.mercatus.order.domain.valueobject.OrderStatus;
+import com.mercatus.order.domain.valueobject.UserId;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
 
 public class Order {
 
@@ -17,6 +30,7 @@ public class Order {
     private final Instant createdAt;
     private Instant paidAt;
     private Instant shippedAt;
+    private Long version;
 
     private final List<OrderItem> items;
     private final List<DomainEvent> domainEvents;
@@ -28,33 +42,66 @@ public class Order {
             throw new IllegalArgumentException("order must contain at least one item");
         }
 
-        Order order = new Order();
-        order.orderId = OrderId.generate();
-        order.status = OrderStatus.PENDING_PAYMENT;
-        order.userId = userId;
-        order.shippingAddress = address;
-        order.createdAt = Instant.now();
-        order.domainEvents = new ArrayList<>();
-        order.items = new ArrayList<>();
-
+        List<OrderItem> items = new ArrayList<>();
         for (OrderItemInput input : itemInputs) {
-            OrderItem item = new OrderItem(
+            items.add(OrderItem.create(
                 OrderItemId.generate(),
                 input.productId(),
                 input.productName(),
                 input.unitPrice(),
                 input.quantity()
-            );
-            order.items.add(item);
+            ));
         }
 
-        order.totalAmount = order.calculateTotal();
-        order.registerEvent(new OrderCreatedEvent(order.orderId, userId, order.totalAmount));
-
+        Money total = calculateTotal(items);
+        Order order = new Order(
+            OrderId.generate(),
+            OrderStatus.PENDING_PAYMENT,
+            userId,
+            address,
+            total,
+            Instant.now(),
+            null,
+            null,
+            null,
+            items,
+            new ArrayList<>()
+        );
+        order.registerEvent(new OrderCreatedEvent(order.orderId, userId, total));
         return order;
     }
 
-    // ========== 业务方法（充血模型核心） ==========
+    /**
+     * Rebuild aggregate from persistence. Does not register domain events.
+     */
+    public static Order reconstitute(OrderId orderId, OrderStatus status, UserId userId,
+                                     Address shippingAddress, Money totalAmount,
+                                     Instant createdAt, Instant paidAt, Instant shippedAt,
+                                     Long version, List<OrderItem> items) {
+        return new Order(
+            orderId, status, userId, shippingAddress, totalAmount,
+            createdAt, paidAt, shippedAt, version,
+            new ArrayList<>(items),
+            new ArrayList<>()
+        );
+    }
+
+    private Order(OrderId orderId, OrderStatus status, UserId userId,
+                  Address shippingAddress, Money totalAmount,
+                  Instant createdAt, Instant paidAt, Instant shippedAt,
+                  Long version, List<OrderItem> items, List<DomainEvent> domainEvents) {
+        this.orderId = Objects.requireNonNull(orderId);
+        this.status = Objects.requireNonNull(status);
+        this.userId = Objects.requireNonNull(userId);
+        this.shippingAddress = Objects.requireNonNull(shippingAddress);
+        this.totalAmount = Objects.requireNonNull(totalAmount);
+        this.createdAt = Objects.requireNonNull(createdAt);
+        this.paidAt = paidAt;
+        this.shippedAt = shippedAt;
+        this.version = version;
+        this.items = items;
+        this.domainEvents = domainEvents;
+    }
 
     public void pay() {
         this.status = status.transitionTo(OrderStatus.PAID);
@@ -86,17 +133,13 @@ public class Order {
         this.shippingAddress = newAddress;
     }
 
-    // ========== 内部业务计算 ==========
-
-    private Money calculateTotal() {
+    private static Money calculateTotal(List<OrderItem> items) {
         Money total = Money.zero(items.getFirst().unitPrice().currency());
         for (OrderItem item : items) {
             total = total.add(item.subtotal());
         }
         return total;
     }
-
-    // ========== 领域事件管理 ==========
 
     private void registerEvent(DomainEvent event) {
         domainEvents.add(event);
@@ -110,8 +153,6 @@ public class Order {
         domainEvents.clear();
     }
 
-    // ========== 访问器（只读） ==========
-
     public OrderId orderId()         { return orderId; }
     public OrderStatus status()      { return status; }
     public UserId userId()           { return userId; }
@@ -120,25 +161,6 @@ public class Order {
     public Instant createdAt()       { return createdAt; }
     public Instant paidAt()          { return paidAt; }
     public Instant shippedAt()       { return shippedAt; }
+    public Long version()            { return version; }
     public List<OrderItem> items()   { return Collections.unmodifiableList(items); }
-
-    // ========== 重建用构造器（供 Repository 从持久化重建聚合根） ==========
-
-    Order(OrderId orderId, OrderStatus status, UserId userId,
-          Address shippingAddress, Money totalAmount,
-          Instant createdAt, Instant paidAt, Instant shippedAt,
-          List<OrderItem> items) {
-        this.orderId = orderId;
-        this.status = status;
-        this.userId = userId;
-        this.shippingAddress = shippingAddress;
-        this.totalAmount = totalAmount;
-        this.createdAt = createdAt;
-        this.paidAt = paidAt;
-        this.shippedAt = shippedAt;
-        this.items = new ArrayList<>(items);
-        this.domainEvents = new ArrayList<>();
-    }
-
-    private Order() {}
 }

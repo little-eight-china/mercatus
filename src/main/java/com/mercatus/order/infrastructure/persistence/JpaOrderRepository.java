@@ -14,6 +14,7 @@ import com.mercatus.order.infrastructure.persistence.OrderPO.OrderItemPO;
 import com.mercatus.order.infrastructure.persistence.OrderPO.OrderStatusEnum;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,29 +29,26 @@ public class JpaOrderRepository implements OrderRepository {
 
     @Override
     public Order save(Order order) {
-        OrderPO po = toPO(order);
-        internal.save(po);
-        return order;
+        OrderPO po = internal.findByOrderId(order.orderId().value())
+            .orElseGet(OrderPO::new);
+        apply(order, po);
+        OrderPO saved = internal.save(po);
+        return toDomain(saved);
     }
 
     @Override
     public Optional<Order> findById(OrderId orderId) {
-        return internal.findByOrderId(orderId.value())
-            .map(this::toDomain);
+        return internal.findByOrderId(orderId.value()).map(this::toDomain);
     }
 
     @Override
     public List<Order> findByUserId(UserId userId) {
-        return internal.findAll().stream()
-            .filter(po -> po.getUserId().equals(userId.value()))
+        return internal.findByUserId(userId.value()).stream()
             .map(this::toDomain)
             .toList();
     }
 
-    // ========== Domain → PO ==========
-
-    private OrderPO toPO(Order order) {
-        OrderPO po = new OrderPO();
+    private void apply(Order order, OrderPO po) {
         po.setOrderId(order.orderId().value());
         po.setUserId(order.userId().value());
         po.setStatus(toPOStatus(order.status()));
@@ -64,13 +62,15 @@ public class JpaOrderRepository implements OrderRepository {
         po.setCreatedAt(order.createdAt());
         po.setPaidAt(order.paidAt());
         po.setShippedAt(order.shippedAt());
+        if (order.version() != null) {
+            po.setVersion(order.version());
+        }
 
-        List<OrderItemPO> itemPOs = order.items().stream()
-            .map(this::toItemPO)
-            .toList();
+        List<OrderItemPO> itemPOs = new ArrayList<>();
+        for (OrderItem item : order.items()) {
+            itemPOs.add(toItemPO(item));
+        }
         po.setItems(itemPOs);
-
-        return po;
     }
 
     private OrderItemPO toItemPO(OrderItem item) {
@@ -83,14 +83,12 @@ public class JpaOrderRepository implements OrderRepository {
         );
     }
 
-    // ========== PO → Domain ==========
-
     private Order toDomain(OrderPO po) {
         List<OrderItem> items = po.getItems().stream()
-            .map(this::toItemDomain)
+            .map(item -> toItemDomain(item, po.getCurrency()))
             .toList();
 
-        return new Order(
+        return Order.reconstitute(
             OrderId.of(po.getOrderId()),
             toDomainStatus(po.getStatus()),
             UserId.of(po.getUserId()),
@@ -101,20 +99,21 @@ public class JpaOrderRepository implements OrderRepository {
                 po.getDetail(),
                 po.getPostalCode()
             ),
-            new Money(po.getTotalAmount(), po.getCurrency()),
+            Money.ofYuan(po.getTotalAmount(), po.getCurrency()),
             po.getCreatedAt(),
             po.getPaidAt(),
             po.getShippedAt(),
+            po.getVersion(),
             items
         );
     }
 
-    private OrderItem toItemDomain(OrderItemPO po) {
-        return new OrderItem(
-            new OrderItemId(po.getOrderItemId()),
+    private OrderItem toItemDomain(OrderItemPO po, String currency) {
+        return OrderItem.reconstitute(
+            OrderItemId.of(po.getOrderItemId()),
             ProductId.of(po.getProductId()),
             po.getProductName(),
-            new Money(po.getUnitPrice(), "CNY"),
+            Money.ofYuan(po.getUnitPrice(), currency),
             po.getQuantity()
         );
     }

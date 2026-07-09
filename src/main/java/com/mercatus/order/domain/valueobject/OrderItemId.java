@@ -12,4 +12,8 @@ public record OrderItemId(String value) {
     public static OrderItemId generate() {
         return new OrderItemId(UUID.randomUUID().toString());
     }
+
+    public static OrderItemId of(String value) {
+        return new OrderItemId(value);
+    }
 }
